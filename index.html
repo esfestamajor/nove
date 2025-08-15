@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>App Hàbits</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=Open+Sans&display=swap" rel="stylesheet">
+  <style>
+    body { margin: 0; font-family: 'Open Sans', sans-serif; background: #fdfcfb; color: #333; }
+    header { text-align: center; padding: 2rem 1rem 0.5rem; }
+    header h1 { font-family: 'Playfair Display', serif; font-size: 2.5rem; margin: 0; color: #222; }
+
+    .calendar-wrapper { max-width: 1000px; margin: 0 auto; padding: 1rem; }
+    .month-nav { display: flex; justify-content: center; align-items: center; gap: 20px; margin-bottom: 1rem; }
+    .month-nav button { background: none; border: none; font-size: 2rem; cursor: pointer; color: #666; }
+    .day-names, .calendar { display: grid; grid-template-columns: repeat(7, 1fr); }
+    .day-names div { background: #f5f5f5; text-align: center; padding: 0.5rem; font-weight: bold; font-size: 0.85rem; }
+
+    .calendar .day { background: #fff; border: 1px solid #eee; min-height: 90px; padding: 6px; position: relative; cursor: pointer; transition: transform 0.2s; }
+    .calendar .day:hover { transform: scale(1.03); }
+    .day-number { font-weight: bold; font-size: 0.9rem; }
+    .circles { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
+    .circle { width: 12px; height: 12px; border-radius: 50%; border: 2px solid; cursor: pointer; }
+    .circle.done { background-color: currentColor; }
+
+    .modal { position: fixed; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0.4); display: none; align-items: center; justify-content: center; z-index: 999; padding:1rem; }
+    .modal-content { background:white; padding:1.5rem; border-radius:10px; width:100%; max-width:400px; position:relative; }
+    .close-btn { position:absolute; top:10px; right:10px; background:#eee; border:none; border-radius:50%; width:30px; height:30px; font-size:16px; cursor:pointer; }
+    .habit-label { display:flex; align-items:center; margin:0.8rem 0; font-size:0.95rem; }
+    .habit-label .circle { margin-right: 10px; }
+
+    .action-buttons { display:flex; justify-content: center; gap:20px; margin-top:10px; }
+    .action-btn { width:60px; height:60px; display:flex; align-items:center; justify-content:center; font-size:24px; border-radius:10px; background:#eee; cursor:pointer; }
+
+    .message-popup { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background-color: #ffffffdd; padding: 10px 20px; border-radius: 20px; box-shadow: 0 2px 6px rgba(0,0,0,0.2); font-size: 1rem; z-index: 1000; animation: fadeOut 3s forwards; }
+    @keyframes fadeOut {0%{opacity:1;}80%{opacity:1;}100%{opacity:0;}}
+
+    .first-page { position:fixed; top:0; left:0; right:0; bottom:0; background:white; display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:1000; padding:1rem; }
+    .first-page input { padding:0.5rem; margin:5px; width:120px; text-align:center; }
+    .first-page button { margin-top:10px; padding:0.5rem 1rem; font-size:1rem; }
+
+    .send-summary-btn { position:fixed; bottom:10px; right:10px; font-size:24px; background:#eee; border:none; border-radius:50%; width:50px; height:50px; cursor:pointer; }
+
+    @media (max-width: 600px) { .calendar .day { min-height:70px; padding:4px; } .day-number { font-size:0.8rem; } .circle { width:10px; height:10px; } .habit-label { font-size:0.85rem; } }
+  </style>
+</head>
+<body>
+
+<header><h1>APP HÀBITS</h1></header>
+
+<div class="calendar-wrapper">
+  <div class="month-nav">
+    <button id="prevMonth">&#8592;</button>
+    <div id="monthName"></div>
+    <button id="nextMonth">&#8594;</button>
+  </div>
+  <div class="day-names">
+    <div>Dill</div><div>Dt</div><div>Dc</div><div>Dj</div><div>Dv</div><div>Ds</div><div>Dg</div>
+  </div>
+  <div class="calendar" id="calendar"></div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="modal-content">
+    <button class="close-btn" id="closeModal">X</button>
+    <div id="modalHabits"></div>
+    <div class="action-buttons">
+      <div class="action-btn" id="btnTA">🩺</div>
+      <div class="action-btn" id="btnExercici">💪</div>
+    </div>
+  </div>
+</div>
+
+<div class="first-page" id="firstPage">
+  <h2>Benvinguda!</h2>
+  <input type="text" id="userCode" maxlength="4" placeholder="Codi 4xifres">
+  <input type="email" id="userEmail" placeholder="Correu electrònic">
+  <button id="saveUserData">Guardar</button>
+</div>
+
+<button class="send-summary-btn" id="sendSummaryBtn">✉️</button>
+
+<script src="https://cdn.jsdelivr.net/npm/emailjs-com@3/dist/email.min.js"></script>
+<script>
+emailjs.init('POSA_LA_TEVA_PUBLIC_KEY'); // <-- Posa aquí la teva Public Key
+
+// Hàbits
+const habits = [
+  {color:'#f5ea16', text:'Exercici'},
+  {color:'#119a48', text:'Prendre medicació'},
+  {color:'#3954a3', text:'Menjar 5 fruites o verdures'},
+  {color:'#c5278e', text:'Caminar 8000 passes'}
+];
+
+let habitData = JSON.parse(localStorage.getItem('habitData') || '{}');
+let currentMonth = new Date().getMonth();
+let currentYear = new Date().getFullYear();
+const calendarEl = document.getElementById('calendar');
+const monthNameEl = document.getElementById('monthName');
+const modal = document.getElementById('modal');
+const modalHabits = document.getElementById('modalHabits');
+
+// --- Primera pàgina ---
+const firstPage = document.getElementById('firstPage');
+if(localStorage.getItem('userCode') && localStorage.getItem('userEmail')) {
+  firstPage.style.display='none';
+}
+
+document.getElementById('saveUserData').addEventListener('click',()=>{
+  const code = document.getElementById('userCode').value;
+  const email = document.getElementById('userEmail').value;
+  if(code && email){
+    localStorage.setItem('userCode', code);
+    localStorage.setItem('userEmail', email);
+    firstPage.style.display='none';
+  }
+});
+
+// --- Funcions de calendari ---
+function renderCalendar(){
+  calendarEl.innerHTML='';
+  const firstDay = new Date(currentYear, currentMonth,1).getDay();
+  const lastDate = new Date(currentYear, currentMonth+1,0).getDate();
+
+  monthNameEl.textContent = `${getMonthName(currentMonth).toUpperCase()} ${currentYear}`;
+
+  for(let i=0;i<firstDay;i++){
+    const empty = document.createElement('div'); calendarEl.appendChild(empty);
+  }
+
+  for(let d=1; d<=lastDate; d++){
+    const dayDiv = document.createElement('div'); dayDiv.className='day';
+    dayDiv.innerHTML=`<div class='day-number'>${d}</div>`;
+    const key = `${currentYear}-${currentMonth}-${d}`;
+    const dayCircles = document.createElement('div'); dayCircles.className='circles';
+    habits.forEach((h,i)=>{
+      const c = document.createElement('div'); c.className='circle'; c.style.color=h.color;
+      if(habitData[key] && habitData[key][i]) c.classList.add('done');
+      c.addEventListener('click', e=>{ e.stopPropagation(); toggleHabit(key,i); });
+      dayCircles.appendChild(c);
+    });
+    dayDiv.appendChild(dayCircles);
+    dayDiv.addEventListener('click',()=>openModal(key));
+    calendarEl.appendChild(dayDiv);
+  }
+}
+
+function getMonthName(m){ return ['Gener','Febrer','Març','Abril','Maig','Juny','Juliol','Agost','Setembre','Octubre','Novembre','Desembre'][m]; }
+
+function toggleHabit(key,index){
+  habitData[key] = habitData[key] || Array(habits.length).fill(false);
+  habitData[key][index] = !habitData[key][index];
+  localStorage.setItem('habitData', JSON.stringify(habitData));
+  renderCalendar();
+}
+
+function openModal(key){
+  modal.style.display='flex';
+  modalHabits.innerHTML='';
+  habits.forEach((h,i)=>{
+    const lbl = document.createElement('div'); lbl.className='habit-label';
+    lbl.innerHTML=`<div class='circle' style='color:${h.color}${habitData[key] && habitData[key][i] ? ';background-color:'+h.color : ''}'></div>${h.text}`;
+    lbl.addEventListener('click',()=>{ toggleHabit(key,i); });
+    modalHabits.appendChild(lbl);
+  });
+}
+
+document.getElementById('closeModal').addEventListener('click',()=>{ modal.style.display='none'; });
+
+document.getElementById('prevMonth').addEventListener('click',()=>{ currentMonth--; if(currentMonth<0){ currentMonth=11; currentYear--; } renderCalendar(); });
+document.getElementById('nextMonth').addEventListener('click',()=>{ currentMonth++; if(currentMonth>11){ currentMonth=0; currentYear++; } renderCalendar(); });
+
+renderCalendar();
+
+// --- Botó exercici obre PDF segons dia ---
+const btnExercici = document.getElementById('btnExercici');
+btnExercici.addEventListener('click',()=>{
+  const d = new Date();
+  const day = d.getDay(); // 0 = Diumenge
+  let pdf='pdf-extra.pdf';
+  if(day===1 || day===6) pdf='pdf-propioceptiu.pdf';
+  if(day===4 || day===0) pdf='pdf-forca.pdf';
+  window.open(pdf,'_blank');
+});
+
+// --- Botó TA ---
+const btnTA = document.getElementById('btnTA');
+btnTA.addEventListener('click',()=>{
+  const entry = prompt('Introdueix 3 números separats per comes (ex: 120,110,115)');
+  if(entry){
+    const key='TA-'+Date.now();
+    habitData[key]=entry.split(',');
+    localStorage.setItem('habitData', JSON.stringify(habitData));
+    alert('Dades guardades');
+  }
+});
+
+// --- Botó enviar resum manual ---
+document.getElementById('sendSummaryBtn').addEventListener('click',()=>{ sendWeeklySummary(); });
+
+function sendWeeklySummary(){
+  const email = localStorage.getItem('userEmail');
+  const code = localStorage.getItem('userCode');
+  if(!email || !code){ alert('No tens dades guardades!'); return; }
+
+  // recopila dades últims 7 dies
+  const today = new Date();
+  const summary = [];
+  for(let i=0;i<7;i++){
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate()-i);
+    const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    if(habitData[key]) summary.push(`${d.toLocaleDateString()}: ${habitData[key].map((v,i)=>habits[i].text+'-'+(v?'✔':'✖')).join(', ')}`);
+  }
+
+  const templateParams = {
+    to_email: email,
+    code: code,
+    message: summary.join('\n')
+  };
+
+  emailjs.send('POSA_EL_TEU_SERVICE_ID','POSA_EL_TEU_TEMPLATE_ID',templateParams)
+    .then(response=>alert('Resum enviat!'), error=>alert('Error enviant resum'));
+}
+</script>
+
+</body>
+</html>
